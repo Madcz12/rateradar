@@ -1,50 +1,147 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  GatewayTimeoutException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { CreateQuoteDto } from './dto/create-quote.dto';
 import { QuoteResponseDto } from './dto/quote-response.dto';
 import { VehicleType } from './vehicle-type.enum';
+import { GeocodingService, GeocodingError } from '../geocoding/geocoding.service';
+import { GeoPoint } from './entities/geo-point.transformer';
+import {
+  OsrmError,
+  OsrmRateLimitedError,
+  OsrmRouteResult,
+  OsrmService,
+  OsrmTimeoutError,
+} from '../osrm/osrm.service';
+import { MlPrediction, MlPredictRequest, MlService } from '../ml/ml.service';
 
 /**
- * QuotesService — skeleton implementation (PR1).
+ * Result of a quote creation, annotated with whether the ML prediction was
+ * degraded. The `degraded` flag is consumed by the controller to choose the
+ * HTTP status code (201 full / 200 degraded) without polluting the response
+ * payload that the client receives.
+ */
+export interface QuoteResult {
+  response: QuoteResponseDto;
+  degraded: boolean;
+}
+
+/**
+ * QuotesService — orchestrates the full quote pipeline.
  *
- * Responsibilities filled in PR1:
- *  - Persist a {@link Quote} row with PostGIS geography columns.
+ * Flow (per the RF-01 design and PR2 task 3.4/3.5):
+ *   1. Geocode origin + destination in parallel.
+ *   2. Compute the driving route (distance/duration) via OSRM.
+ *   3. Request a tariff/ETA prediction from the ML service, passing
+ *      distance_km, vehicle_type and the current hour/day/month.
+ *   4. Persist the quote with real values (PostGIS `ST_GeogFromText`).
+ *   5. Return a {@link QuoteResponseDto}.
  *
- * Responsibilities deferred to PR2 (Backend External Integrations):
- *  - Address geocoding (Nominatim) → real coordinates.
- *  - OSRM route calculation → real distance/duration.
- *  - ML prediction → real predictedPrice / etaMinutes.
- *  - Parallel OSRM + ML orchestration and degraded-response handling.
+ * Error handling (task 3.5):
+ *   - Geocoding failure          -> HTTP 400 Bad Request.
+ *   - OSRM timeout               -> HTTP 504 Gateway Timeout.
+ *   - OSRM rate-limited / other  -> HTTP 503 Service Unavailable.
+ *   - ML failure                 -> degraded HTTP 200 (tariff/eta null);
+ *                                   distance and duration are still returned
+ *                                   and persisted, so the quote is useful.
  *
- * Until PR2, the skeleton records zero-valued distance/duration and
- * null price/ETA, using placeholder coordinates at (0, 0). This still
- * satisfies the spec scenario "Same origin and destination returns zero
- * values gracefully" and keeps the persistence path exercisable end-to-end.
+ * Note on parallelism: the design proposed `Promise.all(OSRM + ML)`, but the
+ * ML request requires `distance_km` which is only known after OSRM resolves,
+ * so OSRM -> ML is necessarily sequential (confirmed in the PR2 scope).
  */
 @Injectable()
 export class QuotesService {
   private readonly logger = new Logger(QuotesService.name);
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly geocoding: GeocodingService,
+    private readonly osrm: OsrmService,
+    private readonly ml: MlService,
+  ) {}
 
-  /**
-   * Persist a quote and return the response DTO.
-   *
-   * Inserts the row using raw SQL with `ST_GeogFromText(...)` so PostGIS
-   * geography columns receive valid input without relying on TypeORM's
-   * spatial column DSL (design decision: PostGIS via TypeORM raw SQL).
-   */
-  async create(dto: CreateQuoteDto): Promise<QuoteResponseDto> {
-    // Placeholder coordinates until geocoding lands in PR2.
-    const placeholderOrigin = `POINT(0 0)`;
-    const placeholderDestination = `POINT(0 0)`;
+  async create(dto: CreateQuoteDto): Promise<QuoteResult> {
+    // 1. Geocode origin + destination in parallel.
+    let originPoint: GeoPoint;
+    let destinationPoint: GeoPoint;
+    try {
+      [originPoint, destinationPoint] = await Promise.all([
+        this.geocoding.geocode(dto.origin),
+        this.geocoding.geocode(dto.destination),
+      ]);
+    } catch (err) {
+      throw this.mapGeocodingError(err);
+    }
 
-    // Skeleton defaults: no routing yet, so distance/duration are zero and
-    // price/ETA are null (degraded) until OSRM + ML are wired in PR2.
-    const distanceKm = 0;
-    const durationMinutes = 0;
-    const predictedPrice: number | null = null;
-    const etaMinutes: number | null = null;
+    // 2. Driving route from OSRM.
+    let route: OsrmRouteResult;
+    try {
+      route = await this.osrm.route(originPoint, destinationPoint);
+    } catch (err) {
+      throw this.mapOsrmError(err);
+    }
+
+    // 3. ML prediction (degrades to null on failure — never throws up).
+    const prediction = await this.requestPrediction(route.distanceKm, dto.vehicleType);
+    const degraded = prediction === null;
+
+    // 4. Persist with real values.
+    const persisted = await this.persist(
+      dto,
+      originPoint,
+      destinationPoint,
+      route,
+      prediction,
+    );
+
+    if (degraded) {
+      this.logger.warn(
+        `Persisted degraded quote ${persisted.id} for vehicle=${dto.vehicleType} ` +
+          `(ML unavailable — tariff/eta null)`,
+      );
+    } else {
+      this.logger.log(
+        `Persisted quote ${persisted.id} for vehicle=${dto.vehicleType} ` +
+          `(distance=${route.distanceKm}km)`,
+      );
+    }
+
+    // 5. Build the response.
+    return {
+      response: persisted,
+      degraded,
+    };
+  }
+
+  private async requestPrediction(
+    distanceKm: number,
+    vehicleType: VehicleType,
+  ): Promise<MlPrediction | null> {
+    const now = new Date();
+    const request: MlPredictRequest = {
+      distance_km: distanceKm,
+      vehicle_type: vehicleType,
+      hour_of_day: now.getHours(),
+      day_of_week: now.getDay(),
+      month: now.getMonth() + 1,
+    };
+    return this.ml.predict(request);
+  }
+
+  private async persist(
+    dto: CreateQuoteDto,
+    origin: GeoPoint,
+    destination: GeoPoint,
+    route: OsrmRouteResult,
+    prediction: MlPrediction | null,
+  ): Promise<QuoteResponseDto> {
+    const predictedPrice = prediction?.estimated_tariff ?? null;
+    const etaMinutes = prediction?.estimated_eta_minutes ?? null;
 
     const result = await this.dataSource.query(
       `
@@ -67,11 +164,11 @@ export class QuotesService {
       [
         dto.origin,
         dto.destination,
-        placeholderOrigin,
-        placeholderDestination,
+        `POINT(${origin.lng} ${origin.lat})`,
+        `POINT(${destination.lng} ${destination.lat})`,
         dto.vehicleType,
-        distanceKm,
-        durationMinutes,
+        route.distanceKm,
+        route.durationMinutes,
         predictedPrice,
         etaMinutes,
       ],
@@ -89,10 +186,6 @@ export class QuotesService {
       created_at: Date;
     };
 
-    this.logger.log(
-      `Persisted quote ${row.id} for vehicle=${dto.vehicleType} (skeleton — coordinates/pipeline pending PR2)`,
-    );
-
     return {
       id: row.id,
       origin: row.origin_address,
@@ -103,5 +196,28 @@ export class QuotesService {
       estimatedEtaMinutes: row.eta_minutes,
       timestamp: row.created_at,
     };
+  }
+
+  private mapGeocodingError(err: unknown): BadRequestException {
+    const message =
+      err instanceof GeocodingError
+        ? err.message
+        : 'Unable to resolve one or more addresses';
+    return new BadRequestException(message);
+  }
+
+  private mapOsrmError(err: unknown): ServiceUnavailableException | GatewayTimeoutException {
+    if (err instanceof OsrmTimeoutError) {
+      return new GatewayTimeoutException(
+        'Routing service timed out; please try again shortly',
+      );
+    }
+    if (err instanceof OsrmRateLimitedError) {
+      return new ServiceUnavailableException(
+        'Routing service is currently busy; please try again shortly',
+      );
+    }
+    const reason = err instanceof OsrmError ? err.message : 'routing service unavailable';
+    return new ServiceUnavailableException(reason);
   }
 }
