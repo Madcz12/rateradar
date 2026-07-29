@@ -1,0 +1,11 @@
+{
+  "name": "ml",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "uv run uvicorn src.main:app --reload --port 3002",
+    "test": "uv run pytest",
+    "lint": "uv run ruff check src tests",
+    "build": "echo \"Python has no build step\""
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "@rateradar/typescript-config/frontend",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+}

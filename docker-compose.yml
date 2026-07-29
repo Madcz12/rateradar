@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgis/postgis:15-3.4
+    container_name: rateradar-postgres
+    environment:
+      POSTGRES_USER: rateradar
+      POSTGRES_PASSWORD: rateradar
+      POSTGRES_DB: rateradar
+    ports:
+      - "5432:5432"
+    volumes:
+      - rateradar-db:/var/lib/postgresql/data
+      - ./.docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rateradar -d rateradar"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  rateradar-db:

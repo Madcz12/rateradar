@@ -1,0 +1,10 @@
+{
+  "extends": "@rateradar/typescript-config/base",
+  "compilerOptions": {
+    "composite": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ES2020"
+  },
+  "include": ["vite.config.ts", "vitest.config.ts"]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "rateradar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RateRadar — logistics forecasting platform monorepo",
+  "packageManager": "pnpm@11.18.0",
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "test": "turbo test",
+    "lint": "turbo lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml}\""
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "turbo": "^2.3.0"
+  }
+}
