@@ -3,8 +3,13 @@ import { render, screen } from '@testing-library/react';
 import App from '../App';
 
 describe('App', () => {
-  it('renders the RateRadar Frontend heading', () => {
+  it('renders the Route Quoter heading and subtitle', () => {
     render(<App />);
-    expect(screen.getByText(/RateRadar Frontend/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /RateRadar — Route Quoter/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Get predictive shipping estimates/i),
+    ).toBeInTheDocument();
   });
 });
