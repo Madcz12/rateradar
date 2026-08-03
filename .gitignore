@@ -20,6 +20,10 @@ __pycache__/
 .venv/
 venv/
 
+# ML generated artifacts (regenerated via train_model.py)
+apps/ml/src/model/model.pkl
+apps/ml/src/model/synthetic_data.csv
+
 # Environment
 .env
 .env.*
