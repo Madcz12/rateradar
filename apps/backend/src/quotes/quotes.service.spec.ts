@@ -90,8 +90,8 @@ describe('QuotesService (orchestration)', () => {
     expect(params).toEqual([
       'A',
       'B',
-      'POINT(-74.07 4.59)',
-      'POINT(-74.08 4.61)',
+      'SRID=4326;POINT(-74.07 4.59)',
+      'SRID=4326;POINT(-74.08 4.61)',
       VehicleType.Motorcycle,
       4.2,
       18,

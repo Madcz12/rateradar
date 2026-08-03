@@ -153,7 +153,7 @@ export class QuotesService {
       )
       VALUES (
         $1, $2,
-        ST_GeogFromText($3, 4326), ST_GeogFromText($4, 4326),
+        ST_GeogFromText($3), ST_GeogFromText($4),
         $5, $6, $7,
         $8, $9
       )
@@ -164,8 +164,8 @@ export class QuotesService {
       [
         dto.origin,
         dto.destination,
-        `POINT(${origin.lng} ${origin.lat})`,
-        `POINT(${destination.lng} ${destination.lat})`,
+        `SRID=4326;POINT(${origin.lng} ${origin.lat})`,
+        `SRID=4326;POINT(${destination.lng} ${destination.lat})`,
         dto.vehicleType,
         route.distanceKm,
         route.durationMinutes,
