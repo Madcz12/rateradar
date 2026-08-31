@@ -1,59 +1,56 @@
-# Especificaciones Técnicas y Funcionales: RateRadar
-## Predictor de Tarifas y Estimación de Rutas de Envío (Enfoque Logística)
+# Technical and Functional Specifications: RateRadar
+## Rate Predictor and Shipping Route Estimator (Logistics Focus)
 
-### 1. Descripción General del Proyecto
-**RateRadar** es una plataforma API y panel analítico diseñado para empresas de transporte, operadores de última milla y agencias de logística masiva. El principal problema que resuelve es la variabilidad ineficiente de los precios y los tiempos estimados de entrega (ETA). Los costos operativos (combustible, demanda estacional, demoras en peajes y tráfico urbano) fluctúan constantemente.
+### 1. Project Overview
+**RateRadar** is an API platform and analytics dashboard designed for transport companies, last-mile operators, and bulk logistics agencies. It addresses the problem of inefficient variability in pricing and estimated times of arrival (ETAs). Operational costs—such as fuel, seasonal demand, weighing delays, and urban traffic—fluctuate constantly.
 
-RateRadar implementa modelos de **forecasting multidimensional** y análisis predictivo para estimar de forma precisa el costo logístico de una ruta y el tiempo real que tomará completarla según el contexto histórico del día, hora, clima y estacionalidad del año.
-
----
-
-### 2. Arquitectura de Software y Stack Tecnológico Propuesto
-
-El núcleo de RateRadar reside en la capacidad de procesar variables geográficas cruzadas con datos de series temporales históricas.
-
-[Image of machine learning model API architecture with geographic data routing input]
-
-* **Frontend (Panel Operativo / Despacho):**
-    * **Tecnología:** React con Tailwind CSS.
-    * **Mapeo:** Integración con **Mapbox GL JS** o **Leaflet** para visualizar las rutas geográficas coloreadas según el nivel de congestión o variación de costo estimado.
-* **Backend Principal (Motor de Rutas e Historial):**
-    * **Tecnología:** Node.js (NestJS) o Laravel.
-    * **Base de Datos:** **PostgreSQL con la extensión PostGIS** (vital para el almacenamiento de datos geoespaciales, coordenadas, geometrías de rutas y puntos de entrega).
-* **Servicio de Inteligencia y Predicción de Tarifas:**
-    * **Tecnología:** Python (FastAPI).
-    * **Algoritmos Utilizados:**
-        * Modelos de regresión basada en árboles de decisión (**XGBoost** o **LightGBM**) debido a su excelente rendimiento manejando características tabulares mixtas (coordenadas, distancias, horas del día, condiciones climáticas).
-        * Modelos de series temporales clásicos para predecir la tendencia base del precio del combustible.
-* **Integraciones Externas (APIs de Terceros):**
-    * API de Mapas (OpenStreetMap / OSRM o Google Maps API) para calcular la matriz de distancias base.
-    * API de Clima Histórico/Actual (OpenWeatherMap) para enriquecer el modelo predictivo con datos meteorológicos de la ruta en el momento de la simulación.
+RateRadar implements **multidimensional forecasting** models and predictive analytics to accurately estimate the logistics cost of a route and the actual time required to complete it, based on historical context regarding the day, time, weather, and seasonality.
 
 ---
 
-### 3. Requerimientos Funcionales (RF)
+### 2. Software Architecture and Proposed Technology Stack
 
-* **RF-01: Cotizador Predictivo de Rutas:** El usuario ingresa un punto de origen y un punto de destino, selecciona un tipo de vehículo (moto, camión ligero, camión pesado) y el sistema devuelve el precio estimado y el ETA óptimo para las próximas horas o días.
-* **RF-02: Dashboard de Tendencias de Costos:** Gráficos que muestran las fluctuaciones históricas de tarifas por zonas geográficas y líneas de tendencia forecasting que proyectan las tarifas promedio para las siguientes semanas.
-* **RF-03: Automatización de Precios Dinámicos (Dynamic Pricing Engine):** Exposición de un endpoint de API público para que plataformas e-commerce asociadas consuman en tiempo real la tarifa óptima calculada por el modelo predictivo.
-* **RF-04: Gestión de Flota y Variables Logísticas:** Módulo CRUD para administrar tipos de vehículos, consumo base de combustible, sueldos de operarios y costos operativos fijos por kilómetro.
-* **RF-05: Módulo de Feedback / Re-entrenamiento:** Interfaz para registrar los datos reales del viaje una vez finalizado (tiempo real que tardó y costo real incurrido). El sistema compara la predicción con la realidad para evaluar la métrica de error (MAE/RMSE) y re-entrenar el modelo de Python de manera continua.
+The core of RateRadar lies in its ability to process geographic variables cross-referenced with historical time-series data.
+
+[Image of the machine learning model API architecture with geographic data routing input]
+
+* **Frontend (Operations/Dispatch Dashboard):**
+* **Technology:** React with Tailwind CSS.
+* **Mapping:** Integration with **Mapbox GL JS** or **Leaflet** to visualize geographic routes color-coded by congestion levels or estimated cost variations.
+* **Main Backend (Routing and History Engine):**
+* **Technology:** Node.js (NestJS) or Laravel.
+* **Database:** **PostgreSQL with the PostGIS extension** (essential for storing geospatial data, coordinates, route geometries, and delivery points).
+* **Intelligence and Rate Prediction Service:**
+* **Technology:** Python (FastAPI). * **Algorithms used:**
+* Decision tree-based regression models (**XGBoost** or **LightGBM**) due to their excellent performance in handling mixed tabular features (coordinates, distances, time of day, weather conditions).
+* Classic time-series models to predict the baseline fuel price trend.
+* **External Integrations (Third-Party APIs):**
+* Mapping API (OpenStreetMap/OSRM or Google Maps API) to calculate the baseline distance matrix.
+* Historical/Current Weather API (OpenWeatherMap) to enrich the predictive model with weather data for the route at the time of simulation.
 
 ---
 
-### 4. Requerimientos No Funcionales (RNF)
+### 3. Functional Requirements (FR)
 
-* **RNF-01: Alta Disponibilidad de la API de Cotización:** El endpoint que calcula las tarifas de envío para e-commerce debe responder en menos de 300ms para evitar retrasos en el checkout de las tiendas virtuales de los clientes.
-* **RNF-02: Precisión Mínima del Modelo (KPI):** El modelo predictivo de tiempos de entrega (ETA) debe mantener un margen de error promedio inferior al 12% en rutas urbanas estándar.
-* **RNF-03: Consistencia Espacial:** El sistema debe manejar correctamente proyecciones cartográficas mundiales estándar (EPSG:4326 / EPSG:3857) para garantizar la exactitud del cálculo de distancias sobre el mapa.
+* **FR-01: Predictive Route Quoting Tool:** The user enters an origin and destination, selects a vehicle type (motorcycle, light truck, heavy truck), and the system returns the estimated price and optimal ETA for the coming hours or days.
+* **FR-02: Cost Trend Dashboard:** Charts displaying historical rate fluctuations by geographic zone, along with trend forecast lines projecting average rates for the upcoming weeks.
+* **FR-03: Dynamic Pricing Automation (Dynamic Pricing Engine):** Exposure of a public API endpoint allowing partner e-commerce platforms to consume the optimal rate calculated by the predictive model in real time.
+* **FR-04: Fleet and Logistics Variable Management:** CRUD module for managing vehicle types, baseline fuel consumption, operator wages, and fixed operating costs per kilometer.
+* **FR-05: Feedback / Retraining Module:** Interface for recording actual trip data upon completion (actual duration and actual cost incurred). The system compares the prediction against actual results to evaluate error metrics (MAE/RMSE) and continuously retrain the Python model. ---
+
+### 4. Non-Functional Requirements (NFRs)
+
+* **NFR-01: High Availability of the Quoting API:** The endpoint calculating e-commerce shipping rates must respond in under 300ms to prevent delays during the checkout process on clients' online stores.
+* **NFR-02: Minimum Model Accuracy (KPI):** The predictive model for delivery times (ETA) must maintain an average error margin of less than 12% on standard urban routes.
+* **NFR-03: Spatial Consistency:** The system must correctly handle standard global map projections (EPSG:4326 / EPSG:3857) to ensure the accuracy of map-based distance calculations.
 
 ---
 
-### 5. Lógica del Modelo de Forecasting (Variables de Entrada)
+### 5. Forecasting Model Logic (Input Variables)
 
-Para calcular la predicción de tarifa y tiempo, el microservicio de Python compila la solicitud de la ruta y extrae las siguientes variables (features) antes de procesarlas en el modelo entrenado:
+To calculate rate and time predictions, the Python microservice compiles the route request and extracts the following variables (features) before processing them through the trained model:
 
-1.  **Variables Temporales:** Hora del día (0-23), Día de la semana (Lunes-Domingo), Mes del año (Estacionalidad vacacional o comercial como Black Friday).
-2.  **Variables Geográficas:** Distancia total calculada (km), Número de giros/intersecciones críticas, Densidad de entregas históricas en la zona de destino.
-3.  **Variables del Entorno:** Estado meteorológico (despejado, lluvia ligera, tormenta), Índice histórico de congestión de tráfico en esa ventana horaria.
-4.  **Variables Financieras:** Tendencia del precio de los insumos (combustible/peajes) calculada mediante suavizado exponencial simple.
+1. **Temporal Variables:** Time of day (0–23), Day of the week (Monday–Sunday), Month of the year (seasonality related to holidays or commercial events like Black Friday).
+2. **Geographic Variables:** Calculated total distance (km), number of critical turns/intersections, and historical delivery density in the destination zone.
+3. **Variables of** l **Environment:** Weather conditions (clear, light rain, storm), historical traffic congestion index for that time slot.
+4.  **Financial Variables:** Input price trends (fuel/tolls) calculated using simple exponential smoothing.
